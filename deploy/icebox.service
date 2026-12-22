@@ -1,0 +1,17 @@
+[Unit]
+Description=TEC-11 Embedded Constant-Temperature Cooler Service
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/icebox
+ExecStart=/usr/bin/python3 -m icebox
+ExecStopPost=/usr/bin/python3 -c "from icebox.drivers.pca9685 import PCA9685Driver; PCA9685Driver(2, 0x40).close()"
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

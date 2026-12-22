@@ -1,0 +1,74 @@
+# TEC-11 嵌入式恒温冷藏箱主配置文件
+hardware:
+  mock: false
+  i2c_bus: 2
+  pca9685_addr: 0x40
+  pwm_freq_hz: 500
+  tec_channel: 0
+  fan_channel: 1
+  door_gpio_chip: "/dev/gpiochip1"
+  door_gpio_line: 70          # PC6 (26pin Pin 11), LOW(0)=门关, HIGH(1)=门开
+  door_closed_level: 0
+  door_debounce_ms: 50
+
+sensors:
+  w1_base_dir: "/sys/bus/w1/devices"
+  poll_interval_sec: 1.0
+  stale_timeout_sec: 8.0
+  # 实测识别到的 4 支 DS18B20，可在手机 PWA 界面随时改绑位置
+  mapping:
+    t_box: "28-0301a279cea9"   # T1 箱内空气（主控温点）
+    t_cold: "28-3c01d607125f"  # T2 冷端散热片（结霜监测）
+    t_hot: "28-3c01d60714e9"   # T3 热端水冷头（过热保护）
+    t_env: "28-3c01d6072f40"   # T4 箱外环境（前馈模型特征）
+
+control:
+  mode: "off"                  # off | auto | eco | manual（默认 off 确保水路未就绪时绝对安全）
+  controller_type: "learned"   # pi | adaptive_pi | learned
+  setpoint_c: 4.0
+  setpoint_min_c: -1.0
+  setpoint_max_c: 8.0
+  eco_offset_c: 1.5            # 节能模式下目标温度上浮 1.5℃
+  loop_period_sec: 1.0
+  setpoint_ramp_c_per_min: 1.5 # 设定值斜坡变化速率，抑制超调
+
+  pi:
+    kp: 0.22                   # 每 1℃ 温差对应 22% 占空比
+    ki: 0.008                  # 积分增益 (1/s)
+    max_duty: 1.0              # TEC 最大占空比 (0.0 ~ 1.0)
+    eco_max_duty: 0.70
+
+  fan:
+    min_duty: 0.40             # 8cm 2pin 风扇调压硬下限 40% (~4.8V)
+    kickstart_sec: 1.2         # 从静止启动时先 100% 满速 1.2s
+    cooldown_after_tec_sec: 30 # TEC 停止后风扇延迟 30s 关闭排走余热
+
+  learned:
+    model_path: "data/feedforward_model.joblib"
+    # 灰箱先验参数（未训练离线模型前使用物理灰箱前馈 + 自适应增益，训练后自动加载 joblib）
+    r_box_k_per_w: 1.45        # 11L EPP 箱体等效热阻 (K/W)
+    c_box_j_per_k: 420.0       # 箱内空气与内壁等效热容 (J/K)
+    tec_qmax_w: 38.0           # ΔT=0 时最大制冷量估计 (W)
+    tec_dt_max_k: 58.0         # 最大温差估计 (K)
+    max_delta_per_sec: 0.15    # 占空比每秒最大变化率限制
+    max_deviation_from_pi: 0.45 # 与基线 PI 偏离超限且异常时回退
+
+safety:
+  hot_derate_start_c: 55.0     # T3 > 55℃ 开始线性降功率
+  hot_cutoff_c: 65.0           # T3 > 65℃ 强制切断 TEC
+  box_freeze_cutoff_c: -2.0    # T1 < -2℃ 强制切断 TEC 防冻坏
+  door_resume_delay_sec: 3.0   # 关门后延迟 3 秒恢复 TEC
+  door_open_warn_sec: 60.0     # 门开超 60 秒告警
+  defrost_trigger_cold_c: -6.0 # T2 低于 -6℃ 持续触发自动除霜
+  defrost_hold_sec: 600.0      # 低温持续 10 分钟触发除霜
+  defrost_exit_cold_c: 2.0     # T2 回升到 > 2℃ 结束除霜
+
+storage:
+  db_path: "data/icebox.db"
+  flush_interval_sec: 10.0     # 每 10 秒批量写入 SQLite，保护 TF 卡寿命
+  retention_days: 90
+
+server:
+  host: "0.0.0.0"
+  port: 8000
+  access_token: "icebox2026"   # 局域网/热点访问口令（可在设置页保存）
