@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from ..config import ConfigManager
 from ..control.engine import IceboxEngine
+from ..control.thermal_theory import enrich_history_with_theory
 
 logger = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -134,7 +135,15 @@ def create_app(config_path: Path | str | None = None) -> FastAPI:
         now = _time.time()
         from_ts = now - hours * 3600.0
         points = engine.db.query_history(from_ts=from_ts, to_ts=now, step_sec=step)
-        return {"from_ts": from_ts, "to_ts": now, "step": step, "points": points}
+        l_cfg = config_mgr.snapshot().get("control", {}).get("learned", {})
+        enrich_history_with_theory(points, l_cfg)
+        return {
+            "from_ts": from_ts,
+            "to_ts": now,
+            "step": step,
+            "points": points,
+            "theory_now": engine.get_status().get("theory"),
+        }
 
     @app.get("/api/alarms")
     def get_alarms(limit: int = Query(80, ge=1, le=300)) -> Dict[str, Any]:

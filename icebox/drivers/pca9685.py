@@ -86,6 +86,24 @@ class PCA9685Driver:
             time.sleep(0.005)
             self._bus.write_byte_data(self.address, MODE1, wake_mode | 0x80)
 
+    def _ensure_awake_locked(self) -> None:
+        """若 PCA9685 曾复位或处于 SLEEP=1 / AI=0 状态，立即重新唤醒并配置频率."""
+        if self.mock or self._bus is None:
+            return
+        mode1 = self._bus.read_byte_data(self.address, MODE1)
+        if (mode1 & 0x30) != 0x20:
+            logger.warning(
+                "PCA9685 MODE1 was 0x%02x (asleep or AI=0), waking & reconfiguring...",
+                mode1,
+            )
+            self._bus.write_byte_data(self.address, MODE2, 0x04)
+            prescale = max(3, min(255, int(round(25_000_000.0 / (4096.0 * self.freq_hz)) - 1)))
+            self._bus.write_byte_data(self.address, MODE1, 0x30)  # SLEEP=1, AI=1
+            self._bus.write_byte_data(self.address, PRESCALE, prescale)
+            self._bus.write_byte_data(self.address, MODE1, 0x20)  # SLEEP=0, AI=1
+            time.sleep(0.005)
+            self._bus.write_byte_data(self.address, MODE1, 0xA0)  # RESTART=1, AI=1
+
     def set_duty(self, channel: int, duty: float) -> float:
         """设置单通道占空比 (0.0 ~ 1.0)."""
         if not 0 <= channel <= 15:
@@ -101,6 +119,7 @@ class PCA9685Driver:
                     return 0.0
             reg = LED0_ON_L + 4 * channel
             try:
+                self._ensure_awake_locked()
                 if duty <= 0.0005:
                     # Full OFF: LEDn_OFF_H bit 4 = 1
                     self._bus.write_i2c_block_data(self.address, reg, [0x00, 0x00, 0x00, 0x10])

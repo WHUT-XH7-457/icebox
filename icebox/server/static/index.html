@@ -271,7 +271,7 @@
     <section class="page" id="page-chart">
       <div class="card">
         <div class="card-title">
-          <span>历史温度与占空比曲线</span>
+          <span>历史温度与热平衡极限曲线</span>
           <select id="chart-range">
             <option value="0.25,2">近 15 分钟</option>
             <option value="1,5" selected>近 1 小时</option>
@@ -279,9 +279,25 @@
             <option value="24,120">近 24 小时</option>
           </select>
         </div>
-        <canvas id="temp-canvas" width="600" height="250"></canvas>
+        <div class="grid-2" style="margin-bottom:10px">
+          <div class="metric-box" style="border:1px solid rgba(45,212,191,0.35)">
+            <div class="metric-label">T1 理论最低温（依据当前 T3 热平衡）</div>
+            <div class="metric-val" id="th-t1min" style="color:#2dd4bf">--.- ℃</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:3px" id="th-netw">满载净制冷余量 -- W</div>
+          </div>
+          <div class="metric-box" style="border:1px solid rgba(56,189,248,0.35)">
+            <div class="metric-label">预计达热平衡所需时间</div>
+            <div class="metric-val" id="th-eta" style="color:#38bdf8">-- 分钟</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:3px" id="th-tau">热时间常数 τ ≈ -- min</div>
+          </div>
+        </div>
+        <div id="chart-readout" style="font-size:12px;color:var(--muted);background:var(--card-2);border:1px solid var(--border);border-radius:10px;padding:7px 10px;margin-bottom:8px;line-height:1.5">
+          移动鼠标或手指在曲线上左右滑动，查看该时刻各探头与理论最低温度
+        </div>
+        <canvas id="temp-canvas" width="600" height="280" style="height:280px;touch-action:none;cursor:crosshair"></canvas>
         <div class="legend">
           <span><i class="lg-dot" style="background:#38bdf8"></i>T1 箱内</span>
+          <span><i class="lg-dot" style="background:#2dd4bf"></i>T1 理论最低(热平衡)</span>
           <span><i class="lg-dot" style="background:#a78bfa"></i>T2 冷端</span>
           <span><i class="lg-dot" style="background:#ef4444"></i>T3 热端</span>
           <span><i class="lg-dot" style="background:#22c55e"></i>T4 环境</span>
@@ -349,6 +365,6 @@
     <button class="nav-btn" data-page="page-settings"><span>告警导出</span></button>
   </nav>
 
-  <script src="/app.js?v=2"></script>
+  <script src="/app.js?v=4"></script>
 </body>
 </html>

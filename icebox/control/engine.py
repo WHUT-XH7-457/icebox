@@ -16,6 +16,7 @@ from ..drivers.pca9685 import PCA9685Driver
 from ..storage.db import StorageDB
 from .controllers import ThermalControlSuite
 from .safety import SafetySupervisor
+from .thermal_theory import predict_thermal_equilibrium
 
 logger = logging.getLogger(__name__)
 
@@ -225,6 +226,19 @@ class IceboxEngine:
             1,
         )
 
+        l_cfg = ctrl_cfg.get("learned", {})
+        theory = predict_thermal_equilibrium(
+            t_box=temps.get("t_box"),
+            t_hot=temps.get("t_hot"),
+            t_env=temps.get("t_env"),
+            r_box_k_per_w=float(l_cfg.get("r_box_k_per_w", self.controllers.r_box)),
+            c_eff_j_per_k=float(l_cfg.get("c_box_j_per_k", 1250.0)),
+            r_cold_k_per_w=float(l_cfg.get("r_cold_k_per_w", 0.35)),
+            fan_heat_w=float(l_cfg.get("fan_internal_heat_w", 1.44)),
+            q_max_w=float(l_cfg.get("tec_qmax_w", 38.0)),
+            dt_max_k=float(l_cfg.get("tec_dt_max_k", 58.0)),
+        )
+
         status = {
             "ts": round(now_wall, 2),
             "iso_time": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now_wall)),
@@ -257,6 +271,7 @@ class IceboxEngine:
             "alarms": decision.active_alarms,
             "defrosting": decision.defrosting,
             "ml_model_loaded": self.controllers._ml_model is not None,
+            "theory": theory,
         }
 
         with self._lock:

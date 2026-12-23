@@ -8,6 +8,7 @@ import pytest
 from icebox.config import ConfigManager
 from icebox.control.controllers import ThermalControlSuite
 from icebox.control.safety import SafetySupervisor
+from icebox.control.thermal_theory import predict_thermal_equilibrium
 from icebox.drivers.actuators import ActuatorController
 from icebox.drivers.pca9685 import PCA9685Driver
 from icebox.server.app import create_app
@@ -176,6 +177,20 @@ def test_ml_anomaly_fallback_to_pi(tmp_path: Path):
     assert out.fallback_triggered is True
     assert out.controller_used == "pi_fallback"
     assert out.tec_duty == out.pi_baseline_duty
+
+
+def test_thermal_equilibrium_prediction():
+    # 热端越低，能达到的 T1 理论最低温度越低；热端升高，理论最低温度上升
+    p_cool_hot = predict_thermal_equilibrium(t_box=18.0, t_hot=28.0, t_env=19.0)
+    p_warm_hot = predict_thermal_equilibrium(t_box=18.0, t_hot=42.0, t_env=19.0)
+    assert p_cool_hot["t1_min_c"] < p_warm_hot["t1_min_c"]
+    assert p_cool_hot["eta_min"] > 0.0
+
+    # 当箱温已接近理论最低温 (<= +0.5℃) 时，剩余时间应为 0
+    p_done = predict_thermal_equilibrium(
+        t_box=p_cool_hot["t1_min_c"] + 0.2, t_hot=28.0, t_env=19.0
+    )
+    assert p_done["eta_min"] == 0.0
 
 
 def test_api_endpoints_and_auth(tmp_path: Path):

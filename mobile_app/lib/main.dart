@@ -84,6 +84,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String _chartRangeKey = '1,5';
   List<Map<String, dynamic>> _chartPoints = [];
   bool _loadingChart = false;
+  int? _chartSelectedIdx;
 
   // 探头映射草稿
   final Map<String, String> _draftMapping = {};
@@ -224,7 +225,14 @@ class _HomeScreenState extends State<HomeScreen> {
         hours: double.parse(parts[0]),
         step: int.parse(parts[1]),
       );
-      if (mounted) setState(() => _chartPoints = pts);
+      if (mounted) {
+        setState(() {
+          _chartPoints = pts;
+          if (_chartSelectedIdx != null && _chartSelectedIdx! >= pts.length) {
+            _chartSelectedIdx = null;
+          }
+        });
+      }
     } catch (e) {
       _snack('加载曲线失败: $e', isError: true);
     } finally {
@@ -629,6 +637,18 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildChartTab() {
+    final theory = (_status['theory'] as Map<String, dynamic>?) ?? const {};
+    final t1Min = theory['t1_min_c'];
+    final etaMin = theory['eta_min'];
+    final tauMin = theory['tau_min'];
+    final netW = theory['net_cooling_w'];
+    final mode = _status['mode']?.toString() ?? 'off';
+
+    String etaText = '-- 分钟';
+    if (etaMin is num) {
+      etaText = etaMin.toDouble() <= 0.1 ? '已达热平衡' : '约 ${etaMin.toDouble().toStringAsFixed(0)} 分钟';
+    }
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -638,7 +658,7 @@ class _HomeScreenState extends State<HomeScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('实时温度与 PWM 历史曲线', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                const Text('历史温度与热平衡极限曲线', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                 IconButton(
                   onPressed: _loadChart,
                   icon: _loadingChart
@@ -647,7 +667,67 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.all(11),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1B2742),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0x592DD4BF)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('T1 理论最低温 (依据T3)', style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8))),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${_fmtTemp(t1Min)} ℃',
+                          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Color(0xFF2DD4BF)),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          netW is num ? '净制冷驱动 ${netW.toDouble().toStringAsFixed(1)} W' : '净制冷驱动 -- W',
+                          style: const TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.all(11),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1B2742),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0x5938BDF8)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('预计达热平衡时间', style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8))),
+                        const SizedBox(height: 4),
+                        Text(
+                          etaText,
+                          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Color(0xFF38BDF8)),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          tauMin is num
+                              ? 'τ ≈ ${tauMin.toDouble().toStringAsFixed(1)}m${mode == "off" ? " (按满载估)" : ""}'
+                              : 'τ ≈ -- min',
+                          style: const TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
             Row(
               children: [
                 _segOption('15分钟', _chartRangeKey == '0.25,2', onTap: () {
@@ -671,11 +751,82 @@ class _HomeScreenState extends State<HomeScreen> {
                 }),
               ],
             ),
-            const SizedBox(height: 14),
-            SizedBox(
-              height: 250,
+            const SizedBox(height: 10),
+            Container(
               width: double.infinity,
-              child: CustomPaint(painter: TempHistoryChartPainter(_chartPoints)),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1B2742),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFF263554)),
+              ),
+              child: _chartSelectedIdx != null && _chartSelectedIdx! < _chartPoints.length
+                  ? Builder(builder: (_) {
+                      final pt = _chartPoints[_chartSelectedIdx!];
+                      final ts = ((pt['ts'] as num?) ?? 0).toDouble();
+                      final pwm = (((pt['tec_duty'] as num?) ?? 0.0).toDouble() * 100).round();
+                      final eta = pt['eta_min'];
+                      final etaStr = eta is num ? '(${eta.round()}m)' : '';
+                      return Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${TempHistoryChartPainter.fmtHMS(ts)}  '
+                              'T1:${_fmtTemp(pt['t_box'], digits: 1)}℃  '
+                              '理论最低:${_fmtTemp(pt['t1_theory_min'], digits: 1)}℃$etaStr  '
+                              'T2:${_fmtTemp(pt['t_cold'], digits: 1)}℃  '
+                              'T3:${_fmtTemp(pt['t_hot'], digits: 1)}℃  '
+                              'T4:${_fmtTemp(pt['t_env'], digits: 1)}℃  '
+                              'PWM:$pwm%',
+                              style: const TextStyle(fontSize: 11.2, color: Color(0xFFF1F5F9), height: 1.4),
+                            ),
+                          ),
+                          InkWell(
+                            onTap: () => setState(() => _chartSelectedIdx = null),
+                            child: const Padding(
+                              padding: EdgeInsets.only(left: 6),
+                              child: Icon(Icons.close_rounded, size: 16, color: Color(0xFF94A3B8)),
+                            ),
+                          ),
+                        ],
+                      );
+                    })
+                  : const Text(
+                      '手指点击或在曲线上左右滑动，查看该时刻各探头交点温度',
+                      style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+                    ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 270,
+              width: double.infinity,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  void pickAt(double dx) {
+                    final idx = TempHistoryChartPainter.findNearestIndex(
+                      _chartPoints,
+                      dx,
+                      constraints.maxWidth,
+                    );
+                    if (idx != _chartSelectedIdx) {
+                      setState(() => _chartSelectedIdx = idx);
+                    }
+                  }
+
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: (d) => pickAt(d.localPosition.dx),
+                    onHorizontalDragStart: (d) => pickAt(d.localPosition.dx),
+                    onHorizontalDragUpdate: (d) => pickAt(d.localPosition.dx),
+                    child: CustomPaint(
+                      painter: TempHistoryChartPainter(
+                        _chartPoints,
+                        selectedIndex: _chartSelectedIdx,
+                      ),
+                    ),
+                  );
+                },
+              ),
             ),
             const SizedBox(height: 12),
             const Wrap(
@@ -683,6 +834,7 @@ class _HomeScreenState extends State<HomeScreen> {
               runSpacing: 6,
               children: [
                 _LegendDot(color: Color(0xFF38BDF8), label: 'T1 箱内'),
+                _LegendDot(color: Color(0xFF2DD4BF), label: 'T1 理论最低(热平衡)'),
                 _LegendDot(color: Color(0xFFA78BFA), label: 'T2 冷端'),
                 _LegendDot(color: Color(0xFFEF4444), label: 'T3 热端'),
                 _LegendDot(color: Color(0xFF22C55E), label: 'T4 环境'),

@@ -47,9 +47,11 @@ control:
     model_path: "data/feedforward_model.joblib"
     # 灰箱先验参数（未训练离线模型前使用物理灰箱前馈 + 自适应增益，训练后自动加载 joblib）
     r_box_k_per_w: 1.45        # 11L EPP 箱体等效热阻 (K/W)
-    c_box_j_per_k: 420.0       # 箱内空气与内壁等效热容 (J/K)
-    tec_qmax_w: 38.0           # ΔT=0 时最大制冷量估计 (W)
-    tec_dt_max_k: 58.0         # 最大温差估计 (K)
+    c_box_j_per_k: 1250.0      # 箱内空气+铝散热片+内壁综合热容 (J/K)
+    r_cold_k_per_w: 0.35       # 冷端 80x80 密齿铝散热片对空气换热热阻 (K/W)
+    fan_internal_heat_w: 1.44  # 箱内 8cm 风扇自身电热耗散 (12V * 0.12A)
+    tec_qmax_w: 38.0           # ΔT=0 时 12V 有效最大制冷量 (W)
+    tec_dt_max_k: 58.0         # 12V 有效零载最大温差 (K)
     max_delta_per_sec: 0.15    # 占空比每秒最大变化率限制
     max_deviation_from_pi: 0.45 # 与基线 PI 偏离超限且异常时回退
 

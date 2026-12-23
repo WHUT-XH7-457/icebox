@@ -1,5 +1,5 @@
-const CACHE_NAME = 'tec11-pwa-v2';
-const ASSETS = ['/', '/index.html', '/app.js?v=2', '/manifest.json', '/icon.svg'];
+const CACHE_NAME = 'tec11-pwa-v4';
+const ASSETS = ['/', '/index.html', '/app.js?v=4', '/manifest.json', '/icon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)));
@@ -19,7 +19,6 @@ self.addEventListener('fetch', (e) => {
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/ws/')) {
     return;
   }
-  // Network-first: 在线时始终取最新界面，离线时回退缓存
   e.respondWith(
     fetch(e.request)
       .then((res) => {

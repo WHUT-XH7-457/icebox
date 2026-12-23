@@ -14,6 +14,7 @@ class Tec11ApiClient {
   final void Function(bool connected, String endpoint) onConnectionChanged;
 
   static const List<String> presetHosts = [
+    '10.76.136.173:8000', // 香橙派 WHUT-ISP Wi-Fi 直连
     '127.0.0.1:8000',     // USB ADB 直连桥接
     '10.76.87.129:8000',  // PC 局域网 Wi-Fi 桥接
     '192.168.10.50:8000', // 香橙派有线 / 直连网段
